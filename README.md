@@ -1,5 +1,7 @@
 # PMP安卓手机端
 
+后端：https://github.com/jat785/PMP_PcSide
+
 这是一个 Android 音乐在线播放器。它通过 HTTPS 访问远程 PC 端音乐服务器，读取服务器上的音乐列表，并使用 Media3/ExoPlayer 播放音频。
 
 ## 运行环境
