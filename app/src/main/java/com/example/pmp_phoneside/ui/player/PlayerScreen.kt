@@ -20,16 +20,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import com.example.pmp_phoneside.R
+import com.example.pmp_phoneside.domain.model.PlaylistCatalog
+import com.example.pmp_phoneside.player.playbackMode
+import com.example.pmp_phoneside.player.togglePlayback
 import com.example.pmp_phoneside.ui.formatDuration
 
 @Composable
-internal fun PlayerScreen(player: Player, onBack: () -> Unit) {
+internal fun PlayerScreen(player: Player, catalog: PlaylistCatalog, onBack: () -> Unit) {
     val state = rememberPlayerState(player)
-    Scaffold { padding ->
+    Scaffold(containerColor = Color.Transparent) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -44,20 +48,27 @@ internal fun PlayerScreen(player: Player, onBack: () -> Unit) {
                 state.title.ifBlank { stringResource(R.string.no_selection) },
                 style = MaterialTheme.typography.titleLarge
             )
+            Text(
+                stringResource(R.string.queue_info, state.source(catalog), state.index + 1, state.count),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (state.failed) {
+                Text(stringResource(R.string.playback_failed), color = MaterialTheme.colorScheme.error)
+            }
             SeekBar(state, onSeek = player::seekTo)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Button(onClick = player::seekToPreviousMediaItem, enabled = state.hasPrevious) {
                     Text(stringResource(R.string.previous))
                 }
-                Button(onClick = { if (state.isPlaying) player.pause() else player.play() }) {
-                    Text(stringResource(if (state.isPlaying) R.string.pause else R.string.play))
+                Button(onClick = player::togglePlayback) {
+                    Text(stringResource(if (state.canPause) R.string.pause else R.string.play))
                 }
                 Button(onClick = player::seekToNextMediaItem, enabled = state.hasNext) {
                     Text(stringResource(R.string.next))
                 }
             }
-            Button(onClick = { player.shuffleModeEnabled = !state.shuffle }) {
-                Text(stringResource(if (state.shuffle) R.string.shuffle_on else R.string.shuffle_off))
+            Button(onClick = { player.playbackMode = state.mode.next() }) {
+                Text(stringResource(R.string.switch_mode, stringResource(state.mode.label)))
             }
             Button(onClick = onBack) { Text(stringResource(R.string.back_to_list)) }
         }

@@ -60,6 +60,25 @@ class MusicListViewModelTest {
     }
 
     @Test
+    fun skipsDuplicatesWithinAndAcrossPagesWithoutReplacingEarlierSongs() {
+        val model = MusicListViewModel { page ->
+            when (page) {
+                0 -> MusicPage(listOf(first, first), true)
+                1 -> MusicPage(listOf(first.copy(name = "Duplicate")), true)
+                else -> MusicPage(listOf(second, first, second), false)
+            }
+        }
+        main.scheduler.runCurrent()
+        assertEquals(listOf(first), model.state.songs)
+        model.loadNextPage()
+        main.scheduler.runCurrent()
+        assertEquals(listOf(first), model.state.songs)
+        model.loadNextPage()
+        main.scheduler.runCurrent()
+        assertEquals(listOf(first, second), model.state.songs)
+    }
+
+    @Test
     fun failedPageRequiresExplicitRetryAndKeepsPreviousResults() {
         val requested = mutableListOf<Int>()
         val model = MusicListViewModel { page ->

@@ -28,11 +28,12 @@ internal data class MusicListState(
 
 /** 持有当前会话的曲库。只在成功后推进页码，失败时保留已加载的歌曲。 */
 internal class MusicListViewModel(
-    private val loadPage: suspend (Int) -> MusicPage = MusicRepository::loadPage
+    private val loadPage: suspend (Int) -> MusicPage = MusicRepository()::loadPage
 ) : ViewModel() {
     var state by mutableStateOf(MusicListState())
         private set
     private var nextPage = 0
+    private val loadedIds = mutableSetOf<String>()
 
     init {
         loadNextPage()
@@ -48,8 +49,10 @@ internal class MusicListViewModel(
         viewModelScope.launch {
             try {
                 val page = loadPage(nextPage)
+                // 只去重新到达的一页，保留旧列表供已有播放队列使用。
+                val added = page.items.filter { loadedIds.add(it.id) }
                 state = state.copy(
-                    songs = (state.songs + page.items).distinctBy { it.id },
+                    songs = if (added.isEmpty()) state.songs else state.songs + added,
                     hasNext = page.hasNext,
                     loading = false
                 )

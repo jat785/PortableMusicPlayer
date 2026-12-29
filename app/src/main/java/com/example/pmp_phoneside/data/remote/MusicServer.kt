@@ -5,8 +5,6 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
 /** 列表与音频流共用连接池和鉴权策略。未配置时不向任何默认服务器发请求。 */
@@ -23,15 +21,6 @@ internal object MusicServer {
                 chain.proceed(chain.request().withServerAuth(base, BuildConfig.PMP_AUTH_TOKEN))
             }
             .build()
-    }
-
-    val api: MusicApi by lazy {
-        Retrofit.Builder()
-            .baseUrl(checkNotNull(baseUrl))
-            .client(client)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-            .create(MusicApi::class.java)
     }
 }
 

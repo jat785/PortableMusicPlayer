@@ -11,12 +11,14 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.example.pmp_phoneside.MainActivity
+import com.example.pmp_phoneside.data.local.MusicStorage
 import com.example.pmp_phoneside.data.remote.MusicServer
 
 /** 唯一持有 ExoPlayer 的组件，负责后台播放、音频焦点和系统媒体控制。 */
 @androidx.annotation.OptIn(UnstableApi::class)
 class MusicPlaybackService : MediaSessionService() {
     private lateinit var session: MediaSession
+    private lateinit var history: PlaybackHistory
 
     override fun onCreate() {
         super.onCreate()
@@ -30,6 +32,8 @@ class MusicPlaybackService : MediaSessionService() {
             .setAudioAttributes(audio, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
+        history = PlaybackHistory(player, MusicStorage(this))
+        history.attach()
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -43,10 +47,12 @@ class MusicPlaybackService : MediaSessionService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        history.saveProgress()
         if (!session.player.playWhenReady || session.player.mediaItemCount == 0) stopSelf()
     }
 
     override fun onDestroy() {
+        history.detach()
         session.player.release()
         session.release()
         super.onDestroy()
