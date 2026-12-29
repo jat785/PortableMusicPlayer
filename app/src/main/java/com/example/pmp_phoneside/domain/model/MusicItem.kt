@@ -1,6 +1,6 @@
 package com.example.pmp_phoneside.domain.model
 
-data class MusicItem(
+internal data class MusicItem(
     val id: String,
     val name: String,
     val duration: Long,

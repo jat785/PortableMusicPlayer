@@ -1,36 +1,32 @@
 package com.example.pmp_phoneside.data.remote
 
+import androidx.annotation.Keep
 import com.example.pmp_phoneside.domain.model.MusicItem
 import com.google.gson.annotations.SerializedName
+import okhttp3.HttpUrl
 
-data class MusicDto(
+@Keep
+internal data class MusicPageDto(
+    val items: List<MusicDto> = emptyList(),
+    val hasNext: Boolean = false
+)
+
+@Keep
+internal data class MusicDto(
     val id: String,
     val name: String,
     val duration: Long = 0L,
     @SerializedName(value = "streamUrl", alternate = ["url"])
     val streamUrl: String? = null
 ) {
-    fun toDomain(baseUrl: String): MusicItem {
-        val rawUrl = streamUrl ?: "/api/music/stream/$id"
-        val absoluteUrl = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
-            rawUrl
+    /** 服务端返回的 /api/... 相对于部署前缀，而非域名根路径。 */
+    fun toDomain(base: HttpUrl): MusicItem {
+        val url = if (streamUrl.isNullOrBlank()) {
+            base.newBuilder().addPathSegments("api/music/stream").addPathSegment(id).build()
         } else {
-            baseUrl.trimEnd('/') + "/" + rawUrl.trimStart('/')
+            requireNotNull(base.resolve(streamUrl.trimStart('/')))
         }
-
-        return MusicItem(
-            id = id,
-            name = name,
-            duration = duration,
-            streamUrl = absoluteUrl
-        )
+        require(url.isHttps && url.username.isEmpty() && url.password.isEmpty())
+        return MusicItem(id, name, duration, url.toString())
     }
 }
-
-data class MusicPageDto(
-    val items: List<MusicDto> = emptyList(),
-    val page: Int = 0,
-    val pageSize: Int = 50,
-    val total: Int = 0,
-    val hasNext: Boolean = false
-)

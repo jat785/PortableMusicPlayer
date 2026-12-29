@@ -2,108 +2,61 @@ package com.example.pmp_phoneside
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import com.example.pmp_phoneside.data.repository.MusicRepository
-import com.example.pmp_phoneside.domain.model.MusicItem
-import com.example.pmp_phoneside.player.MusicPlayerManager
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.example.pmp_phoneside.data.remote.MusicServer
+import com.example.pmp_phoneside.player.playQueue
+import com.example.pmp_phoneside.player.rememberPlaybackController
 import com.example.pmp_phoneside.ui.list.MusicListScreen
 import com.example.pmp_phoneside.ui.player.PlayerScreen
-import com.example.pmp_phoneside.ui.theme.PMPPhoneSideTheme
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val repository = MusicRepository()
-        setContent {
-            PMPPhoneSideTheme {
-                val scope = rememberCoroutineScope()
-                val playerManager = remember { MusicPlayerManager(applicationContext) }
-                val playerUiState by playerManager.uiState.collectAsState()
-                val musicList = remember { mutableStateListOf<MusicItem>() }
-                var searchQuery by remember { mutableStateOf("") }
-                var currentScreen by remember { mutableStateOf(AppScreen.MusicList) }
-                var nextPage by remember { mutableStateOf(0) }
-                var hasNextPage by remember { mutableStateOf(true) }
-                var isLoading by remember { mutableStateOf(false) }
-                var message by remember { mutableStateOf<String?>(null) }
-
-                fun loadNextPage() {
-                    if (isLoading || !hasNextPage) return
-                    scope.launch {
-                        isLoading = true
-                        message = null
-                        try {
-                            val page = repository.loadMusicPage(nextPage)
-                            musicList.addAll(page.items)
-                            hasNextPage = page.hasNext
-                            nextPage += 1
-                            if (musicList.isEmpty() && !hasNextPage) message = "暂无音乐"
-                        } catch (_: Exception) {
-                            message = "无法加载音乐列表，请检查网络或服务器配置"
-                        } finally {
-                            isLoading = false
-                        }
-                    }
-                }
-
-                LaunchedEffect(Unit) { loadNextPage() }
-                LaunchedEffect(Unit) {
-                    while (true) {
-                        playerManager.refreshProgress()
-                        delay(500)
-                    }
-                }
-                DisposableEffect(Unit) { onDispose { playerManager.release() } }
-                val displayedMusicList = musicList.filter { music ->
-                    searchQuery.isBlank() || music.name.contains(searchQuery.trim(), ignoreCase = true)
-                }
-
-                when (currentScreen) {
-                    AppScreen.MusicList -> MusicListScreen(
-                        musicList = displayedMusicList,
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = { searchQuery = it },
-                        onSongClick = { index ->
-                            playerManager.playList(displayedMusicList, index, shuffle = false)
-                            currentScreen = AppScreen.Player
-                        },
-                        onPlaySequential = {
-                            playerManager.playList(displayedMusicList, 0, shuffle = false)
-                            currentScreen = AppScreen.Player
-                        },
-                        onPlayRandom = {
-                            playerManager.playList(displayedMusicList, 0, shuffle = true)
-                            currentScreen = AppScreen.Player
-                        },
-                        hasNextPage = hasNextPage,
-                        isLoadingMore = isLoading,
-                        onLoadMore = ::loadNextPage,
-                        message = message
-                    )
-                    AppScreen.Player -> PlayerScreen(
-                        uiState = playerUiState,
-                        onPlayPauseClick = playerManager::playOrPause,
-                        onPreviousClick = playerManager::previous,
-                        onNextClick = playerManager::next,
-                        onShuffleClick = playerManager::toggleShuffle,
-                        onSeekFinished = playerManager::seekTo,
-                        onBackToListClick = { currentScreen = AppScreen.MusicList }
-                    )
-                }
-            }
-        }
+        setContent { MaterialTheme { MusicApp() } }
     }
 }
 
-private enum class AppScreen { MusicList, Player }
+/** 只协调页面切换和队列入口，返回列表不会中断后台播放。 */
+@Composable
+private fun MusicApp() {
+    val configured = MusicServer.baseUrl != null
+    val connection = if (configured) rememberPlaybackController() else null
+    val player = connection?.getOrNull()
+    if (player == null) {
+        val message = when {
+            !configured -> R.string.missing_config
+            connection == null -> R.string.connecting
+            else -> R.string.connection_failed
+        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(stringResource(message))
+        }
+        return
+    }
+
+    val listState = rememberLazyListState()
+    var showPlayer by rememberSaveable { mutableStateOf(false) }
+    BackHandler(showPlayer) { showPlayer = false }
+    if (showPlayer) {
+        PlayerScreen(player, onBack = { showPlayer = false })
+    } else {
+        MusicListScreen(listState, onPlay = { songs, index, shuffle ->
+            player.playQueue(songs, index, shuffle)
+            showPlayer = true
+        })
+    }
+}

@@ -6,102 +6,83 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.example.pmp_phoneside.player.PlayerUiState
-import com.example.pmp_phoneside.ui.list.formatDuration
+import androidx.media3.common.Player
+import com.example.pmp_phoneside.R
+import com.example.pmp_phoneside.ui.formatDuration
 
 @Composable
-fun PlayerScreen(
-    uiState: PlayerUiState,
-    onPlayPauseClick: () -> Unit,
-    onPreviousClick: () -> Unit,
-    onNextClick: () -> Unit,
-    onShuffleClick: () -> Unit,
-    onSeekFinished: (Long) -> Unit,
-    onBackToListClick: () -> Unit
-) {
-    var sliderPosition by remember(uiState.currentPosition) {
-        mutableFloatStateOf(uiState.currentPosition.toFloat())
-    }
-    Scaffold { paddingValues ->
+internal fun PlayerScreen(player: Player, onBack: () -> Unit) {
+    val state = rememberPlayerState(player)
+    Scaffold { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Text(stringResource(R.string.now_playing), style = MaterialTheme.typography.headlineMedium)
             Text(
-                text = "正在播放",
-                style = MaterialTheme.typography.headlineMedium
-            )
-
-            Text(
-                text = uiState.currentSongName.ifBlank { "未选择歌曲" },
+                state.title.ifBlank { stringResource(R.string.no_selection) },
                 style = MaterialTheme.typography.titleLarge
             )
-
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Slider(
-                    value = sliderPosition,
-                    onValueChange = { sliderPosition = it },
-                    onValueChangeFinished = { onSeekFinished(sliderPosition.toLong()) },
-                    valueRange = 0f..uiState.duration.coerceAtLeast(1L).toFloat()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(formatDuration(uiState.currentPosition))
-                    Text(formatDuration(uiState.duration))
+            SeekBar(state, onSeek = player::seekTo)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Button(onClick = player::seekToPreviousMediaItem, enabled = state.hasPrevious) {
+                    Text(stringResource(R.string.previous))
+                }
+                Button(onClick = { if (state.isPlaying) player.pause() else player.play() }) {
+                    Text(stringResource(if (state.isPlaying) R.string.pause else R.string.play))
+                }
+                Button(onClick = player::seekToNextMediaItem, enabled = state.hasNext) {
+                    Text(stringResource(R.string.next))
                 }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Button(
-                    onClick = onPreviousClick,
-                    enabled = uiState.hasPrevious
-                ) {
-                    Text("上一首")
-                }
-
-                Button(onClick = onPlayPauseClick) {
-                    Text(if (uiState.isPlaying) "暂停" else "播放")
-                }
-
-                Button(
-                    onClick = onNextClick,
-                    enabled = uiState.hasNext
-                ) {
-                    Text("下一首")
-                }
+            Button(onClick = { player.shuffleModeEnabled = !state.shuffle }) {
+                Text(stringResource(if (state.shuffle) R.string.shuffle_on else R.string.shuffle_off))
             }
+            Button(onClick = onBack) { Text(stringResource(R.string.back_to_list)) }
+        }
+    }
+}
 
-            Button(onClick = onShuffleClick) {
-                Text(if (uiState.isShuffleEnabled) "随机播放：开" else "随机播放：关")
-            }
-
-            Button(onClick = onBackToListClick) {
-                Text("返回列表")
-            }
+/** 拖动期间优先显示预览位置，松手只发一次 seek，切歌丢弃旧预览。 */
+@Composable
+private fun SeekBar(state: PlayerUiState, onSeek: (Long) -> Unit) {
+    var preview by remember(state.id) { mutableStateOf<Float?>(null) }
+    val position = preview?.toLong() ?: state.position
+    Column {
+        Slider(
+            value = position.toFloat(),
+            onValueChange = { preview = it },
+            onValueChangeFinished = {
+                preview?.let { onSeek(it.toLong()) }
+                preview = null
+            },
+            enabled = state.duration > 0,
+            valueRange = 0f..state.duration.coerceAtLeast(1).toFloat()
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatDuration(position))
+            Text(formatDuration(state.duration))
         }
     }
 }

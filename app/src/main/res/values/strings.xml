@@ -1,3 +1,26 @@
 <resources>
     <string name="app_name">PMP_PhoneSide</string>
+    <string name="missing_config">请配置 HTTPS 服务器地址和访问令牌后重新构建</string>
+    <string name="connecting">正在连接播放器…</string>
+    <string name="connection_failed">无法连接播放服务，请重新打开应用</string>
+    <string name="search">搜索音乐</string>
+    <string name="search_hint">输入文件名或文件夹名</string>
+    <string name="music_list">音乐列表</string>
+    <string name="play_in_order">顺序播放</string>
+    <string name="shuffle">随机播放</string>
+    <string name="loading">正在加载音乐…</string>
+    <string name="load_more">加载更多</string>
+    <string name="load_failed">无法加载音乐列表，请检查网络或服务器配置</string>
+    <string name="retry">重试</string>
+    <string name="no_music">暂无音乐</string>
+    <string name="no_matches">已加载的歌曲中没有匹配项</string>
+    <string name="now_playing">正在播放</string>
+    <string name="no_selection">未选择歌曲</string>
+    <string name="previous">上一首</string>
+    <string name="next">下一首</string>
+    <string name="play">播放</string>
+    <string name="pause">暂停</string>
+    <string name="shuffle_on">随机播放：开</string>
+    <string name="shuffle_off">随机播放：关</string>
+    <string name="back_to_list">返回列表</string>
 </resources>

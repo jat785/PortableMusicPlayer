@@ -8,108 +8,81 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.pmp_phoneside.R
 import com.example.pmp_phoneside.domain.model.MusicItem
+import com.example.pmp_phoneside.ui.formatDuration
+import kotlinx.coroutines.flow.first
+
+private const val PREFETCH_DISTANCE = 5
 
 @Composable
-fun MusicListScreen(
-    musicList: List<MusicItem>,
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit,
-    onSongClick: (Int) -> Unit,
-    onPlaySequential: () -> Unit,
-    onPlayRandom: () -> Unit,
-    hasNextPage: Boolean,
-    isLoadingMore: Boolean,
-    onLoadMore: () -> Unit,
-    message: String?
+internal fun MusicListScreen(
+    listState: LazyListState,
+    onPlay: (songs: List<MusicItem>, index: Int, shuffle: Boolean) -> Unit,
+    model: MusicListViewModel = viewModel()
 ) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(listState, musicList.size, hasNextPage, isLoadingMore) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
-            .distinctUntilChanged()
-            .collect { lastVisibleIndex ->
-                if (
-                    lastVisibleIndex != null &&
-                    musicList.isNotEmpty() &&
-                    lastVisibleIndex >= musicList.lastIndex - 5 &&
-                    hasNextPage &&
-                    !isLoadingMore
-                ) {
-                    onLoadMore()
-                }
-            }
+    val state = model.state
+    val songs = remember(state.songs, state.query) { state.visibleSongs }
+
+    // 搜索时手动继续翻页，避免少量匹配项触发连续下载整个曲库。
+    if (state.hasNext && !state.loading && !state.failed && state.query.isBlank() && songs.isNotEmpty()) {
+        LaunchedEffect(listState, songs.size) {
+            snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
+                .first { it != null && it >= songs.lastIndex - PREFETCH_DISTANCE }
+            model.loadNextPage()
+        }
     }
-    Scaffold { paddingValues ->
+
+    Scaffold { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .padding(padding)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchQueryChange,
+                value = state.query,
+                onValueChange = model::search,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("搜索音乐") },
-                placeholder = { Text("输入文件名或文件夹名") },
+                label = { Text(stringResource(R.string.search)) },
+                placeholder = { Text(stringResource(R.string.search_hint)) },
                 singleLine = true
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "音乐列表",
-                    style = MaterialTheme.typography.headlineMedium
-                )
-
+            Text(stringResource(R.string.music_list), style = MaterialTheme.typography.headlineMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { onPlay(songs, 0, false) }, enabled = songs.isNotEmpty()) {
+                    Text(stringResource(R.string.play_in_order))
+                }
+                Button(onClick = { onPlay(songs, 0, true) }, enabled = songs.isNotEmpty()) {
+                    Text(stringResource(R.string.shuffle))
+                }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                androidx.compose.material3.Button(
-                    onClick = onPlaySequential,
-                    enabled = musicList.isNotEmpty()
-                ) { Text("顺序播放") }
-                androidx.compose.material3.Button(
-                    onClick = onPlayRandom,
-                    enabled = musicList.isNotEmpty()
-                ) { Text("随机播放") }
-            }
-
-            if (musicList.isEmpty()) {
-                Text(message ?: if (isLoadingMore) "正在加载音乐…" else "暂无音乐")
-            } else {
-                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                    itemsIndexed(musicList, key = { _, item -> item.id }) { index, item ->
-                        MusicListItem(
-                            music = item,
-                            onClick = { onSongClick(index) }
-                        )
-                        HorizontalDivider()
-                    }
-                    if (isLoadingMore) {
-                        item { Text("正在加载更多…", modifier = Modifier.padding(16.dp)) }
-                    }
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+                    MusicRow(song) { onPlay(songs, index, false) }
+                    HorizontalDivider()
+                }
+                item {
+                    ListFooter(state, songs.isEmpty(), model::loadNextPage)
                 }
             }
         }
@@ -117,34 +90,33 @@ fun MusicListScreen(
 }
 
 @Composable
-private fun MusicListItem(
-    music: MusicItem,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 14.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = music.name,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyLarge
-        )
-
-        Text(
-            text = formatDuration(music.duration),
-            style = MaterialTheme.typography.bodyMedium
-        )
+private fun ListFooter(state: MusicListState, empty: Boolean, loadMore: () -> Unit) {
+    Column(Modifier.padding(vertical = 12.dp)) {
+        when {
+            state.loading -> Text(stringResource(R.string.loading))
+            state.failed -> {
+                Text(stringResource(R.string.load_failed), color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = loadMore) { Text(stringResource(R.string.retry)) }
+            }
+            else -> {
+                if (empty) {
+                    Text(stringResource(if (state.query.isBlank()) R.string.no_music else R.string.no_matches))
+                }
+                if (state.hasNext && (empty || state.query.isNotBlank())) {
+                    TextButton(onClick = loadMore) { Text(stringResource(R.string.load_more)) }
+                }
+            }
+        }
     }
 }
 
-fun formatDuration(durationMillis: Long): String {
-    val totalSeconds = (durationMillis / 1000).coerceAtLeast(0)
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return "%02d:%02d".format(minutes, seconds)
+@Composable
+private fun MusicRow(song: MusicItem, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(song.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(formatDuration(song.duration), style = MaterialTheme.typography.bodyMedium)
+    }
 }
